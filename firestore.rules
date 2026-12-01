@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// Border Hopper's Firestore rules.
+//
+// The game only ever writes one thing: a piece of player feedback, created in
+// /feedback from the "Do you like Border Hopper?" prompt (src/feedback). Nobody
+// can read it back, change it or delete it from a client; read it in the
+// Firebase console.
+//
+// Deploying this file REPLACES every rule in the project's default database.
+// Anything not matched below is denied, which is Firestore's default.
+//
+//   firebase deploy --only firestore:rules
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /feedback/{feedbackId} {
+      allow create: if isFeedback(request.resource.data);
+      allow read, update, delete: if false;
+    }
+
+    function isFeedback(d) {
+      return d.keys().hasOnly([
+          'message', 'email', 'gameId', 'appVersion', 'platform', 'osVersion',
+          'deviceModel', 'locale', 'levelReached', 'createdAt'
+        ])
+        && d.keys().hasAll([
+          'message', 'email', 'gameId', 'appVersion', 'platform', 'osVersion',
+          'deviceModel', 'locale', 'levelReached', 'createdAt'
+        ])
+        && d.message is string && d.message.size() > 0 && d.message.size() <= 1000
+        && (d.email == null || (d.email is string && d.email.size() <= 254))
+        && d.gameId is string && d.gameId.size() > 0 && d.gameId.size() <= 64
+        && d.appVersion is string && d.appVersion.size() <= 32
+        && d.platform is string && d.platform in ['ios', 'android', 'web']
+        && d.osVersion is string && d.osVersion.size() <= 64
+        && d.deviceModel is string && d.deviceModel.size() <= 128
+        && d.locale is string && d.locale.size() <= 35
+        && d.levelReached is int && d.levelReached >= 0 && d.levelReached <= 100000
+        // The server's clock, not the device's.
+        && d.createdAt == request.time;
+    }
+  }
+}

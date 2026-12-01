@@ -162,6 +162,12 @@ export interface AnalyticsEvents {
    */
   app_error: { where: string; message: string; component?: string };
 
+  /**
+   * The "Do you like Border Hopper?" prompt: shown, and what the player chose
+   * -- "yes" (sent to the store), "not_now", or "feedback_sent".
+   */
+  review_prompt: { action: 'shown' | 'yes' | 'not_now' | 'feedback_sent' };
+
   /** A daily-streak badge was earned: 7, 30 or 100 days in a row. */
   streak_badge: { days: number };
 }

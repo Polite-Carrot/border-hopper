@@ -39,6 +39,14 @@ import { BootScreen } from './screens/BootScreen';
 import { ReminderOffer } from './screens/ReminderOffer';
 import { ToursScreen } from './screens/ToursScreen';
 import { newStreakBadges } from '../core/streaks';
+import { ReviewPrompt } from './screens/ReviewPrompt';
+import { REVIEW_PROMPT, storeReady } from '../feedback/config';
+import {
+  isReviewDue, noteLaunch, recordAsked, recordDone, recordNotNow, type ReviewState,
+} from '../feedback/reviewPrompt';
+import {
+  canAskForReview, loadReviewState, openStoreReview, platform as platformName, saveReviewState, submitFeedback,
+} from '../feedback';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { VISA_LENGTH, visaGame, visaLevel, visaNextLevel, recordVisaLevel } from '../core/visaCampaign';
 import {
@@ -77,6 +85,12 @@ export function BorderHopperApp() {
   settingsRef.current = settings;
   // Set while leaving a result card, so a double tap cannot start two games.
   const leaving = useRef(false);
+  // The review prompt: what the device remembers, whether it is up, whether a
+  // finished game makes it worth checking, and whether an ad just played.
+  const reviewRef = useRef<ReviewState | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewCandidate, setReviewCandidate] = useState(false);
+  const adJustShown = useRef(false);
   const [booting, setBooting] = useState(true);
   const [reminder, setReminder] = useState<ReminderPrefs>(() => getReminders().state());
   /** Notifications are switched off for the game in the phone's settings. */
@@ -111,6 +125,11 @@ export function BorderHopperApp() {
         loadStats(), loadSettings(), loadDailyResults(), loadCampaign(), loadOnboarded(),
         loadConsentAsked(), loadPassport(dateKey()), loadTours(), loadVisaCampaign(),
         getReminders().load(), getPurchases().load(),
+        loadReviewState().then((state) => {
+          // One more launch: the prompt never comes on the first.
+          reviewRef.current = noteLaunch(state);
+          void saveReviewState(reviewRef.current);
+        }),
       ]);
       passportRef.current = savedPassport;
       setPassport(savedPassport);
@@ -332,6 +351,7 @@ export function BorderHopperApp() {
   const handleComplete = useCallback(
     (result: GameResult) => {
       const nextStats = recordGameCompleted(stats, result);
+      setReviewCandidate(true);
       const streakBadges = newStreakBadges(stats, nextStats);
       setStreakEarned(streakBadges.length ? streakBadges[streakBadges.length - 1].days : null);
       for (const badge of streakBadges) track('streak_badge', { days: badge.days });
@@ -491,6 +511,10 @@ export function BorderHopperApp() {
     leaving.current = true;
     void getAds()
       .maybeShowInterstitial()
+      .then((shown) => {
+        // No review prompt straight after an ad.
+        if (shown) adJustShown.current = true;
+      })
       .finally(() => {
         leaving.current = false;
         next();
@@ -610,6 +634,49 @@ export function BorderHopperApp() {
 
   const calm = ready && !booting && !needsOnboarding && !needsConsent && !picking && screen !== 'game';
   const showOffer = calm && offerDue !== null;
+
+  // A new game starts the "straight after an ad" rule afresh.
+  useEffect(() => {
+    if (screen === 'game') adJustShown.current = false;
+  }, [screen]);
+
+  /**
+   * "Do you like Border Hopper?": only once a game has been finished and the
+   * player is back on a calm screen -- never mid-game, never over another
+   * card, never straight after an ad -- and only when the rules in
+   * src/feedback/config.ts say it is due. On the website it waits until there
+   * is an App Store listing to send people to. A debug switch (config, or
+   * ?reviewPrompt=1 on the website) shows it at the first calm moment.
+   */
+  const reviewForced = useRef(REVIEW_PROMPT.debugForce || hasDebugParam());
+  useEffect(() => {
+    if (!calm || showOffer || reviewOpen || !reviewRef.current) return;
+    const forced = reviewForced.current;
+    if (!forced) {
+      if (!reviewCandidate || adJustShown.current) return;
+      if (platformName() === 'web' && !storeReady.ios) return;
+      if (!canAskForReview()) return;
+      if (!isReviewDue(reviewRef.current, stats.gamesCompleted, Date.now())) {
+        setReviewCandidate(false);
+        return;
+      }
+    }
+    reviewForced.current = false;
+    setReviewCandidate(false);
+    reviewRef.current = recordAsked(reviewRef.current, Date.now());
+    void saveReviewState(reviewRef.current);
+    setReviewOpen(true);
+    track('review_prompt', { action: 'shown' });
+  }, [calm, showOffer, reviewOpen, reviewCandidate, stats.gamesCompleted]);
+
+  const answerReview = useCallback((action: 'yes' | 'not_now' | 'feedback_sent') => {
+    track('review_prompt', { action });
+    const now = Date.now();
+    const current = reviewRef.current;
+    if (!current) return;
+    reviewRef.current = action === 'not_now' ? recordNotNow(current, now) : recordDone(current);
+    void saveReviewState(reviewRef.current);
+  }, []);
 
   useEffect(() => {
     if (!showOffer || !offerDue) return;
@@ -859,6 +926,25 @@ export function BorderHopperApp() {
           />
         ) : null}
 
+        {reviewOpen && calm && !showOffer ? (
+          <ReviewPrompt
+            web={platformName() === 'web'}
+            levelReached={Object.keys(campaign).reduce((best, level) => Math.max(best, Number(level) || 0), 0)}
+            onYes={() => {
+              answerReview('yes');
+              if (platformName() !== 'web') openStoreReview();
+            }}
+            onNotNow={() => {
+              answerReview('not_now');
+              setReviewOpen(false);
+            }}
+            onOpenStore={openStoreReview}
+            onFeedbackSent={() => answerReview('feedback_sent')}
+            sendFeedback={submitFeedback}
+            onClose={() => setReviewOpen(false)}
+          />
+        ) : null}
+
         {booting ? <BootScreen onDone={finishBoot} reduceMotion={settings.reduceMotion} /> : null}
       </View>
     </SafeAreaProvider>
@@ -886,3 +972,12 @@ function menuRemoveAds(status: PurchaseStatus, thanksUntil: number, onPress: () 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
 });
+
+/** `?reviewPrompt=1` in the website's address: show the review prompt at once, to test it. */
+function hasDebugParam(): boolean {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? '').get(REVIEW_PROMPT.debugUrlParam) === '1';
+  } catch {
+    return false;
+  }
+}
