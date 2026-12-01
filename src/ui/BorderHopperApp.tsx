@@ -91,6 +91,8 @@ export function BorderHopperApp() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewCandidate, setReviewCandidate] = useState(false);
   const adJustShown = useRef(false);
+  // Nor straight after another card, such as the reminder offer.
+  const cardJustShown = useRef(false);
   const [booting, setBooting] = useState(true);
   const [reminder, setReminder] = useState<ReminderPrefs>(() => getReminders().state());
   /** Notifications are switched off for the game in the phone's settings. */
@@ -635,15 +637,21 @@ export function BorderHopperApp() {
   const calm = ready && !booting && !needsOnboarding && !needsConsent && !picking && screen !== 'game';
   const showOffer = calm && offerDue !== null;
 
-  // A new game starts the "straight after an ad" rule afresh.
+  // A new game starts the "straight after an ad or another card" rules afresh.
   useEffect(() => {
-    if (screen === 'game') adJustShown.current = false;
+    if (screen === 'game') {
+      adJustShown.current = false;
+      cardJustShown.current = false;
+    }
   }, [screen]);
+  useEffect(() => {
+    if (showOffer) cardJustShown.current = true;
+  }, [showOffer]);
 
   /**
    * "Do you like Border Hopper?": only once a game has been finished and the
-   * player is back on a calm screen -- never mid-game, never over another
-   * card, never straight after an ad -- and only when the rules in
+   * player is back on a calm screen -- never mid-game, never over or straight
+   * after another card, never straight after an ad -- and only when the rules in
    * src/feedback/config.ts say it is due. On the website it waits until there
    * is an App Store listing to send people to. A debug switch (config, or
    * ?reviewPrompt=1 on the website) shows it at the first calm moment.
@@ -653,7 +661,7 @@ export function BorderHopperApp() {
     if (!calm || showOffer || reviewOpen || !reviewRef.current) return;
     const forced = reviewForced.current;
     if (!forced) {
-      if (!reviewCandidate || adJustShown.current) return;
+      if (!reviewCandidate || adJustShown.current || cardJustShown.current) return;
       if (platformName() === 'web' && !storeReady.ios) return;
       if (!canAskForReview()) return;
       if (!isReviewDue(reviewRef.current, stats.gamesCompleted, Date.now())) {
