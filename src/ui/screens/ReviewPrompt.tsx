@@ -75,7 +75,7 @@ export function ReviewPrompt({
     } catch (failure) {
       console.warn('Feedback:', (failure as { message?: string } | null)?.message ?? failure);
       // Their text stays in the boxes for another go.
-      setError(COPY.sendFailed);
+      setError(globalThis.navigator?.onLine === false ? COPY.offline : COPY.sendFailed);
     } finally {
       setSending(false);
     }

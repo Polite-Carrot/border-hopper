@@ -40,7 +40,7 @@ import { ReminderOffer } from './screens/ReminderOffer';
 import { ToursScreen } from './screens/ToursScreen';
 import { newStreakBadges } from '../core/streaks';
 import { ReviewPrompt } from './screens/ReviewPrompt';
-import { REVIEW_PROMPT, storeReady } from '../feedback/config';
+import { REVIEW_PROMPT } from '../feedback/config';
 import {
   isReviewDue, noteLaunch, recordAsked, recordDone, recordNotNow, type ReviewState,
 } from '../feedback/reviewPrompt';
@@ -91,6 +91,7 @@ export function BorderHopperApp() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewCandidate, setReviewCandidate] = useState(false);
   const adJustShown = useRef(false);
+  const lastAdAt = useRef(0);
   // Nor straight after another card, such as the reminder offer.
   const cardJustShown = useRef(false);
   const [booting, setBooting] = useState(true);
@@ -515,7 +516,10 @@ export function BorderHopperApp() {
       .maybeShowInterstitial()
       .then((shown) => {
         // No review prompt straight after an ad.
-        if (shown) adJustShown.current = true;
+        if (shown) {
+          adJustShown.current = true;
+          lastAdAt.current = Date.now();
+        }
       })
       .finally(() => {
         leaving.current = false;
@@ -651,10 +655,10 @@ export function BorderHopperApp() {
   /**
    * "Do you like Border Hopper?": only once a game has been finished and the
    * player is back on a calm screen -- never mid-game, never over or straight
-   * after another card, never straight after an ad -- and only when the rules in
-   * src/feedback/config.ts say it is due. On the website it waits until there
-   * is an App Store listing to send people to. A debug switch (config, or
-   * ?reviewPrompt=1 on the website) shows it at the first calm moment.
+   * after another card, never straight after an ad (nor within
+   * minSecondsAfterAd of one) -- and only when the rules in
+   * src/feedback/config.ts say it is due. A debug switch (config, or
+   * ?reviewPrompt=1 on a local dev server) shows it at the first calm moment.
    */
   const reviewForced = useRef(REVIEW_PROMPT.debugForce || hasDebugParam());
   useEffect(() => {
@@ -662,7 +666,7 @@ export function BorderHopperApp() {
     const forced = reviewForced.current;
     if (!forced) {
       if (!reviewCandidate || adJustShown.current || cardJustShown.current) return;
-      if (platformName() === 'web' && !storeReady.ios) return;
+      if (Date.now() - lastAdAt.current < REVIEW_PROMPT.minSecondsAfterAd * 1000) return;
       if (!canAskForReview()) return;
       if (!isReviewDue(reviewRef.current, stats.gamesCompleted, Date.now())) {
         setReviewCandidate(false);
@@ -981,9 +985,13 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
 });
 
-/** `?reviewPrompt=1` in the website's address: show the review prompt at once, to test it. */
+/**
+ * `?reviewPrompt=1` in the address of a local dev server: show the review
+ * prompt at once, to test it. The live website ignores it.
+ */
 function hasDebugParam(): boolean {
   try {
+    if (!(REVIEW_PROMPT.debugUrlHosts as readonly string[]).includes(globalThis.location?.hostname ?? '')) return false;
     return new URLSearchParams(globalThis.location?.search ?? '').get(REVIEW_PROMPT.debugUrlParam) === '1';
   } catch {
     return false;
