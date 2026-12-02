@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_REVIEW, isReviewDue, looksLikeEmail, noteLaunch, parseReviewState, recordAsked, recordDone, recordNotNow,
+  EMPTY_REVIEW, isReviewDue, noteLaunch, parseReviewState, recordAsked, recordDone, recordNotNow,
 } from '../src/feedback/reviewPrompt';
 import { COPY, FEEDBACK, FIREBASE, REVIEW_PROMPT, STORE_URLS, GAME_NAME, storeReady } from '../src/feedback/config';
 
@@ -71,11 +71,9 @@ describe('review prompt: links and checks', () => {
     expect(FIREBASE.timeoutMs).toBeGreaterThan(0);
   });
 
-  it('accepts plausible emails only', () => {
-    expect(looksLikeEmail('kai@example.com')).toBe(true);
-    expect(looksLikeEmail('a.b+c@d.co.uk')).toBe(true);
-    for (const bad of ['', 'kai', 'kai@', '@example.com', 'kai@example', 'k ai@example.com']) {
-      expect(looksLikeEmail(bad), bad).toBe(false);
-    }
+  it('thanks within 5 seconds and keeps trying, asking for nothing but the message', () => {
+    expect(FEEDBACK.thanksWithinMs).toBe(5000);
+    expect(FEEDBACK.retryDelaysMs.length).toBeGreaterThan(0);
+    expect(Object.keys(COPY).some((k) => /email|error|fail|offline/i.test(k))).toBe(false);
   });
 });

@@ -72,8 +72,3 @@ export function parseReviewState(raw: string | null): ReviewState {
     return EMPTY_REVIEW;
   }
 }
-
-/** A plausible email: something@something.something, no spaces. */
-export function looksLikeEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}

@@ -45,7 +45,8 @@ import {
   isReviewDue, noteLaunch, recordAsked, recordDone, recordNotNow, type ReviewState,
 } from '../feedback/reviewPrompt';
 import {
-  canAskForReview, loadReviewState, openStoreReview, platform as platformName, saveReviewState, submitFeedback,
+  canAskForReview, loadReviewState, openStoreReview, platform as platformName, saveReviewState, sendWaitingFeedback,
+  submitFeedback,
 } from '../feedback';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { VISA_LENGTH, visaGame, visaLevel, visaNextLevel, recordVisaLevel } from '../core/visaCampaign';
@@ -680,6 +681,14 @@ export function BorderHopperApp() {
     setReviewOpen(true);
     track('review_prompt', { action: 'shown' });
   }, [calm, showOffer, reviewOpen, reviewCandidate, stats.gamesCompleted]);
+
+  // Feedback that could not be sent last time (no connection) goes now,
+  // once the game has settled; Firebase is loaded only if something waits.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => void sendWaitingFeedback(), 4000);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   const answerReview = useCallback((action: 'yes' | 'not_now' | 'feedback_sent') => {
     track('review_prompt', { action });

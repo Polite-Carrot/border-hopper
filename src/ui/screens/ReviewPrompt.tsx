@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { Button } from '../components/Button';
 import { COPY, FEEDBACK, storeReady } from '../../feedback/config';
-import { looksLikeEmail } from '../../feedback/reviewPrompt';
 import type { FeedbackInput } from '../../feedback';
 
 export interface ReviewPromptProps {
@@ -17,8 +16,11 @@ export interface ReviewPromptProps {
   /** Opens a store's review page (web: the button they chose). */
   onOpenStore: (which: 'ios' | 'android') => void;
   onFeedbackSent: () => void;
-  /** Sends one piece of feedback; rejects if it did not arrive. */
-  sendFeedback: (input: FeedbackInput) => Promise<void>;
+  /**
+   * Sends one piece of feedback, retrying by itself; resolves once it has
+   * arrived (true) or been left to send later (false).
+   */
+  sendFeedback: (input: FeedbackInput) => Promise<boolean>;
   /** Closes the prompt, whatever stage it is at. */
   onClose: () => void;
 }
@@ -37,8 +39,6 @@ export function ReviewPrompt({
   const entry = useRef(new Animated.Value(0)).current;
   const [stage, setStage] = useState<Stage>('ask');
   const [message, setMessage] = useState('');
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
@@ -56,29 +56,21 @@ export function ReviewPrompt({
     else onClose();
   };
 
+  const hasMessage = message.trim().length > 0;
+
+  /**
+   * Thanks as soon as the message arrives, or after FEEDBACK.thanksWithinMs
+   * whatever happens. Never an error: a message that has not arrived by then
+   * carries on being sent in the background, and at later launches.
+   */
   const submit = async () => {
-    if (sending) return;
-    if (!message.trim()) {
-      setError(COPY.messageRequired);
-      return;
-    }
-    if (email.trim() && !looksLikeEmail(email.trim())) {
-      setError(COPY.emailInvalid);
-      return;
-    }
-    setError(null);
+    if (sending || !hasMessage) return;
     setSending(true);
-    try {
-      await sendFeedback({ message, email, levelReached });
-      onFeedbackSent();
-      setStage('thanks');
-    } catch (failure) {
-      console.warn('Feedback:', (failure as { message?: string } | null)?.message ?? failure);
-      // Their text stays in the boxes for another go.
-      setError(globalThis.navigator?.onLine === false ? COPY.offline : COPY.sendFailed);
-    } finally {
-      setSending(false);
-    }
+    const sent = sendFeedback({ message, levelReached }).catch(() => false);
+    await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, FEEDBACK.thanksWithinMs))]);
+    onFeedbackSent();
+    setStage('thanks');
+    setSending(false);
   };
 
   // The form sits high on the screen, clear of the phone's keyboard: the app
@@ -135,10 +127,7 @@ export function ReviewPrompt({
                 <TextInput
                   accessibilityLabel="Your feedback"
                   value={message}
-                  onChangeText={(text) => {
-                    setMessage(text);
-                    if (error) setError(null);
-                  }}
+                  onChangeText={setMessage}
                   placeholder={COPY.messagePlaceholder}
                   placeholderTextColor={colors.textFaint}
                   multiline
@@ -152,33 +141,11 @@ export function ReviewPrompt({
                   {message.length}/{FEEDBACK.maxLength}
                 </Text>
               </View>
-              <TextInput
-                accessibilityLabel="Your email, optional"
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  if (error) setError(null);
-                }}
-                placeholder={COPY.emailPlaceholder}
-                placeholderTextColor={colors.textFaint}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                maxLength={FEEDBACK.emailMaxLength}
-                editable={!sending}
-                style={styles.input}
-              />
-              {error ? (
-                <Text style={styles.error} accessibilityLiveRegion="polite">
-                  {error}
-                </Text>
-              ) : null}
               <View style={styles.actions}>
                 <Button
                   label={sending ? COPY.sending : COPY.submit}
                   variant="primary"
-                  disabled={sending}
+                  disabled={sending || !hasMessage}
                   onPress={() => void submit()}
                 />
                 <Button label={COPY.cancel} variant="ghost" disabled={sending} onPress={onClose} />
@@ -248,6 +215,5 @@ const styles = StyleSheet.create({
   },
   message: { minHeight: 120, maxHeight: 220 },
   count: { color: colors.textFaint, fontSize: 11, textAlign: 'right', marginTop: 4, fontVariant: ['tabular-nums'] },
-  error: { color: colors.danger, fontFamily: fonts.body, fontSize: 13, lineHeight: 18, textAlign: 'center' },
   actions: { gap: spacing.sm, marginTop: spacing.xs },
 });
