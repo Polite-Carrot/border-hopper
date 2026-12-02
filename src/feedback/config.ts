@@ -49,11 +49,10 @@ export const storeReady = {
 // ---------------------------------------------------------------------------
 export const REVIEW_PROMPT = {
   /**
-   * Finished games before the first ask: the equivalent of "level 5" in a
-   * game where any mode counts as playing. Five finished routes is someone
-   * who has seen what the game is.
+   * Finished games before the first ask, any mode counting. Fifteen finished
+   * routes is someone who has seen what the game is and keeps coming back.
    */
-  afterGamesCompleted: 5,
+  afterGamesCompleted: 15,
   /** Never on the first launch: the app must have been opened this many times. */
   minLaunches: 2,
   /** After an ask -- or a "No" without sending feedback -- wait this long. */
