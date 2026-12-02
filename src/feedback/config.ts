@@ -81,7 +81,18 @@ export const FEEDBACK = {
   /** Firestore collection the feedback goes to. */
   collection: 'feedback',
   maxLength: 1000,
-  emailMaxLength: 254,
+  /**
+   * The player is thanked as soon as their message arrives, or after this
+   * long whatever happens: a failed send is never shown to them.
+   */
+  thanksWithinMs: 5000,
+  /**
+   * A message that did not arrive is kept on the device and tried again after
+   * each of these pauses; if it still has not gone, again at the next launch.
+   */
+  retryDelaysMs: [1000, 2000, 4000, 8000, 15000, 30000],
+  /** At most this many unsent messages are kept waiting on the device. */
+  maxWaiting: 20,
 } as const;
 
 /**
@@ -101,7 +112,7 @@ export const FIREBASE = {
     android: 'AIzaSyCnXCkHic3VpNo0p2Vsw8Z0nXyDXiO2dls',
     web: 'AIzaSyDoANchrILbd5ti1-MVhFqV597lyhxHsDw',
   },
-  /** Give up on a slow network after this long and show the error. */
+  /** One attempt at sending gives up after this long (and is tried again). */
   timeoutMs: 15000,
 } as const;
 
@@ -125,14 +136,9 @@ export const COPY = {
   feedbackTitle: 'What could be better?',
   feedbackLine: 'Tell us what you did not enjoy, or what you would change. We read every message.',
   messagePlaceholder: 'Your feedback',
-  emailPlaceholder: 'Email, if you would like a reply (optional)',
   submit: 'Send',
   cancel: 'Cancel',
   sending: 'Sending…',
-  messageRequired: 'Write a few words first.',
-  emailInvalid: 'That email address does not look right.',
-  sendFailed: 'That did not send. Check your connection and try again: your message is still here.',
-  offline: 'You seem to be offline. Your message is still here: try again when you are connected.',
   thanksTitle: 'Thanks!',
   thanksLine: 'Your feedback is on its way to us.',
   done: 'Done',

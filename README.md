@@ -540,9 +540,13 @@ Everything to tune -- numbers, wording, store IDs, Firebase keys -- is in
 GoogleService-Info.plist and google-services.json (the website uses the iOS
 one); nothing secret. Feedback is written to the `feedback` collection
 of Firebase project `border-hopper-5bc52` with Firestore Lite, loaded only when
-someone first sends feedback. Each document holds the message, an optional
-email, the game ID, app version, platform, OS version, device model, locale,
-the highest campaign level finished and a server timestamp. `firestore.rules`
+someone first sends feedback. Each document holds the message, the game ID,
+app version, platform, OS version, device model, locale, the highest campaign
+level finished and a server timestamp -- no email or anything else personal.
+The player only ever sees "Thanks!": as soon as the message arrives, or after
+5 seconds whatever happens. A message that has not arrived is kept on the
+device and retried, then again at the next launch; its document ID is fixed
+before the first try, so a retry can never store it twice. `firestore.rules`
 lets clients create exactly that shape and nothing else -- no reads, updates
 or deletes -- and is deployed with `firebase deploy --only firestore:rules`.
 

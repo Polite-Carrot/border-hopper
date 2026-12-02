@@ -22,17 +22,14 @@ service cloud.firestore {
 
     function isFeedback(d) {
       return d.keys().hasOnly([
-          'message', 'email', 'gameId', 'appVersion', 'platform', 'osVersion',
+          'message', 'gameId', 'appVersion', 'platform', 'osVersion',
           'deviceModel', 'locale', 'levelReached', 'createdAt'
         ])
         && d.keys().hasAll([
-          'message', 'email', 'gameId', 'appVersion', 'platform', 'osVersion',
+          'message', 'gameId', 'appVersion', 'platform', 'osVersion',
           'deviceModel', 'locale', 'levelReached', 'createdAt'
         ])
         && d.message is string && d.message.size() > 0 && d.message.size() <= 1000
-        && (d.email == null
-            || (d.email is string && d.email.size() <= 254
-                && d.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')))
         && d.gameId is string && d.gameId.size() > 0 && d.gameId.size() <= 64
         && d.appVersion is string && d.appVersion.size() <= 32
         && d.platform is string && d.platform in ['ios', 'android', 'web']

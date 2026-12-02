@@ -67,8 +67,6 @@ export function openStoreReview(which: 'ios' | 'android' = platform() === 'andro
 
 export interface FeedbackInput {
   message: string;
-  /** Empty means none. */
-  email: string;
   /** How far the player has got: the highest campaign level finished. */
   levelReached: number;
 }
@@ -111,43 +109,150 @@ async function firestore() {
   return db;
 }
 
+/** One message as it is stored in Firestore, apart from the server's timestamp. */
+interface FeedbackFields {
+  message: string;
+  gameId: string;
+  appVersion: string;
+  platform: Platform;
+  osVersion: string;
+  deviceModel: string;
+  locale: string;
+  levelReached: number;
+}
+
 /**
- * Writes one piece of feedback to Firestore. Throws if it did not arrive, so
- * the form can keep the text and offer a retry.
+ * A message waiting to arrive. Its document ID is chosen once, before the
+ * first attempt, so trying again can never store it twice: the rules let a
+ * document be created but never overwritten.
+ */
+interface Waiting {
+  id: string;
+  fields: FeedbackFields;
+}
+
+/** Messages that have not arrived yet: kept on the device until they do. */
+const OUTBOX_KEY = 'borderbound:feedback-outbox:v1';
+
+async function loadOutbox(): Promise<Waiting[]> {
+  try {
+    const list = JSON.parse((await store().getItem(OUTBOX_KEY)) ?? '[]') as unknown;
+    return Array.isArray(list)
+      ? list.filter((w): w is Waiting => typeof w?.id === 'string' && typeof w?.fields?.message === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Changes to the outbox, one at a time, so two never undo each other. */
+let outboxQueue: Promise<unknown> = Promise.resolve();
+function changeOutbox(change: (list: Waiting[]) => Waiting[]): Promise<void> {
+  const run = outboxQueue.then(async () => {
+    const next = change(await loadOutbox()).slice(-FEEDBACK.maxWaiting);
+    await store().setItem(OUTBOX_KEY, JSON.stringify(next));
+  });
+  outboxQueue = run.catch(() => undefined);
+  return run.catch(() => undefined);
+}
+
+/** A Firestore-style document ID: 20 letters and digits. */
+function newId(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(20);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One attempt at storing a message. Resolves once Firestore has it -- or has
+ * refused it for good: the rules turn away a document that already exists
+ * (an earlier attempt that did arrive) and one that could never be valid, and
+ * neither is worth another try. Anything else (no connection, a timeout, the
+ * service unavailable) throws, to be tried again.
  *
  * Firestore Lite: plain HTTPS requests from the game's web code, the same on
- * the website and in both apps, with no native SDK and none of the full SDK's
- * offline machinery. The security rules (firestore.rules) only let a
- * correctly shaped document be created, and nothing be read back.
+ * the website and in both apps, with no native SDK.
  */
-export async function submitFeedback({ message, email, levelReached }: FeedbackInput): Promise<void> {
-  const [info, language, db, { addDoc, collection, serverTimestamp }] = await Promise.all([
-    Device.getInfo().catch(() => null),
-    Device.getLanguageTag().catch(() => null),
-    firestore(),
-    firebase(),
-  ]);
-  const trimmedEmail = email.trim();
-  const write = addDoc(collection(db, FEEDBACK.collection), {
-    message: message.trim().slice(0, FEEDBACK.maxLength),
-    email: trimmedEmail ? trimmedEmail.slice(0, FEEDBACK.emailMaxLength) : null,
-    gameId: GAME_ID,
-    appVersion: appConfig.version ?? 'unknown',
-    platform: platform(),
-    osVersion: info?.osVersion ?? 'unknown',
-    deviceModel: info?.model ?? 'unknown',
-    locale: language?.value ?? globalThis.navigator?.language ?? 'unknown',
-    levelReached,
-    createdAt: serverTimestamp(),
-  });
-  // A stalled network fails like any other, rather than leaving "Sending…" up.
+async function writeOnce({ id, fields }: Waiting): Promise<void> {
+  const [db, { collection, doc, serverTimestamp, setDoc }] = await Promise.all([firestore(), firebase()]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Feedback timed out')), FIREBASE.timeoutMs);
   });
   try {
-    await Promise.race([write, timeout]);
+    await Promise.race([
+      setDoc(doc(collection(db, FEEDBACK.collection), id), { ...fields, createdAt: serverTimestamp() }),
+      timeout,
+    ]);
+  } catch (failure) {
+    const { code, message } = (failure ?? {}) as { code?: string; message?: string };
+    if (code === 'permission-denied' && /insufficient permissions/i.test(message ?? '')) return;
+    throw failure;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Tries until the message arrives or the pauses run out. True if it arrived. */
+async function deliver(waiting: Waiting): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await writeOnce(waiting);
+      await changeOutbox((list) => list.filter((w) => w.id !== waiting.id));
+      return true;
+    } catch {
+      const delay = FEEDBACK.retryDelaysMs[attempt];
+      if (delay === undefined) return false;
+      await pause(delay);
+    }
+  }
+}
+
+/**
+ * Sends one piece of feedback. It is kept on the device first, then sent,
+ * trying again on failure; whatever has not arrived by the end is sent at a
+ * later launch (sendWaitingFeedback). Never throws: the player is never shown
+ * an error. Resolves true once the message has arrived, false if it is still
+ * waiting.
+ */
+export async function submitFeedback({ message, levelReached }: FeedbackInput): Promise<boolean> {
+  try {
+    const [info, language] = await Promise.all([
+      Device.getInfo().catch(() => null),
+      Device.getLanguageTag().catch(() => null),
+    ]);
+    const waiting: Waiting = {
+      id: newId(),
+      fields: {
+        message: message.trim().slice(0, FEEDBACK.maxLength),
+        gameId: GAME_ID,
+        appVersion: appConfig.version ?? 'unknown',
+        platform: platform(),
+        osVersion: info?.osVersion ?? 'unknown',
+        deviceModel: info?.model ?? 'unknown',
+        locale: language?.value ?? globalThis.navigator?.language ?? 'unknown',
+        levelReached,
+      },
+    };
+    await changeOutbox((list) => [...list, waiting]);
+    return await deliver(waiting);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sends anything left over from earlier sessions. Called once after launch;
+ * loads Firebase only if something is waiting.
+ */
+export async function sendWaitingFeedback(): Promise<void> {
+  try {
+    for (const waiting of await loadOutbox()) await deliver(waiting);
+  } catch {
+    // Next launch, then.
   }
 }
