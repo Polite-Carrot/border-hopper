@@ -10,14 +10,14 @@ const ready = { ...EMPTY_REVIEW, launches: 2 };
 
 describe('review prompt: when it is due', () => {
   it('ships with the agreed numbers and never forced', () => {
-    expect(REVIEW_PROMPT).toMatchObject({ afterGamesCompleted: 5, minLaunches: 2, everyDays: 30, notNowDays: 7, debugForce: false });
+    expect(REVIEW_PROMPT).toMatchObject({ afterGamesCompleted: 15, minLaunches: 2, everyDays: 30, notNowDays: 7, debugForce: false });
     expect(FEEDBACK.maxLength).toBe(1000);
     expect(COPY.askTitle).toBe(`Do you like ${GAME_NAME}?`);
   });
 
-  it('waits for the fifth finished game', () => {
-    expect(isReviewDue(ready, 4, T0)).toBe(false);
-    expect(isReviewDue(ready, 5, T0)).toBe(true);
+  it('waits for the fifteenth finished game', () => {
+    expect(isReviewDue(ready, 14, T0)).toBe(false);
+    expect(isReviewDue(ready, 15, T0)).toBe(true);
   });
 
   it('never comes on the first launch', () => {
@@ -28,14 +28,14 @@ describe('review prompt: when it is due', () => {
 
   it('asks at most once every 30 days', () => {
     const asked = recordAsked(ready, T0);
-    expect(isReviewDue(asked, 9, T0 + 29 * DAY)).toBe(false);
-    expect(isReviewDue(asked, 9, T0 + 30 * DAY)).toBe(true);
+    expect(isReviewDue(asked, 20, T0 + 29 * DAY)).toBe(false);
+    expect(isReviewDue(asked, 20, T0 + 30 * DAY)).toBe(true);
   });
 
   it('asks again 7 days after "Not now"', () => {
     const snoozed = recordNotNow(recordAsked(ready, T0), T0);
-    expect(isReviewDue(snoozed, 9, T0 + 6 * DAY)).toBe(false);
-    expect(isReviewDue(snoozed, 9, T0 + 7 * DAY)).toBe(true);
+    expect(isReviewDue(snoozed, 20, T0 + 6 * DAY)).toBe(false);
+    expect(isReviewDue(snoozed, 20, T0 + 7 * DAY)).toBe(true);
   });
 
   it('never asks again after "Yes" or sent feedback', () => {

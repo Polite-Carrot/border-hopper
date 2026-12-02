@@ -526,7 +526,7 @@ first.
 
 ### Review prompt and feedback
 
-After the fifth finished game the game asks "Do you like Border Hopper?"
+After the fifteenth finished game the game asks "Do you like Border Hopper?"
 (`src/ui/screens/ReviewPrompt.tsx`). **Yes** opens the App Store or Play Store
 review page; **Not really** opens a short form whose message goes to Firestore;
 **Not now** asks again in 7 days. It never appears on the first launch, during
