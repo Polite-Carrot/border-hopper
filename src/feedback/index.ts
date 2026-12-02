@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
 import appConfig from '../../app.config';
 import { store } from '../storage/backend';
-import { FEEDBACK, FIREBASE_WEB_CONFIG, GAME_ID, STORE_URLS, feedbackReady, storeReady } from './config';
+import { FEEDBACK, FIREBASE, GAME_ID, STORE_URLS, storeReady } from './config';
 import { parseReviewState, type ReviewState } from './reviewPrompt';
 
 /**
@@ -101,7 +101,9 @@ async function firestore() {
   const hook = emulatorHook();
   if (getApps().some((a) => a.name === name)) return getFirestore(getApp(name));
   const app = initializeApp(
-    hook ? { apiKey: 'demo-key', projectId: 'demo-border-hopper', appId: 'demo-app' } : FIREBASE_WEB_CONFIG,
+    hook
+      ? { apiKey: 'demo-key', projectId: 'demo-border-hopper' }
+      : { apiKey: FIREBASE.apiKeys[platform()], projectId: FIREBASE.projectId },
     name
   );
   const db = getFirestore(app);
@@ -119,7 +121,6 @@ async function firestore() {
  * correctly shaped document be created, and nothing be read back.
  */
 export async function submitFeedback({ message, email, levelReached }: FeedbackInput): Promise<void> {
-  if (!feedbackReady && !emulatorHook()) throw new Error('Feedback is not configured (src/feedback/config.ts)');
   const [info, language, db, { addDoc, collection, serverTimestamp }] = await Promise.all([
     Device.getInfo().catch(() => null),
     Device.getLanguageTag().catch(() => null),
@@ -127,7 +128,7 @@ export async function submitFeedback({ message, email, levelReached }: FeedbackI
     firebase(),
   ]);
   const trimmedEmail = email.trim();
-  await addDoc(collection(db, FEEDBACK.collection), {
+  const write = addDoc(collection(db, FEEDBACK.collection), {
     message: message.trim().slice(0, FEEDBACK.maxLength),
     email: trimmedEmail ? trimmedEmail.slice(0, FEEDBACK.emailMaxLength) : null,
     gameId: GAME_ID,
@@ -139,4 +140,14 @@ export async function submitFeedback({ message, email, levelReached }: FeedbackI
     levelReached,
     createdAt: serverTimestamp(),
   });
+  // A stalled network fails like any other, rather than leaving "Sending…" up.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Feedback timed out')), FIREBASE.timeoutMs);
+  });
+  try {
+    await Promise.race([write, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_REVIEW, isReviewDue, looksLikeEmail, noteLaunch, parseReviewState, recordAsked, recordDone, recordNotNow,
 } from '../src/feedback/reviewPrompt';
-import { COPY, FEEDBACK, REVIEW_PROMPT, STORE_URLS, GAME_NAME } from '../src/feedback/config';
+import { COPY, FEEDBACK, FIREBASE, REVIEW_PROMPT, STORE_URLS, GAME_NAME, storeReady } from '../src/feedback/config';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 11, 1);
@@ -54,9 +54,21 @@ describe('review prompt: when it is due', () => {
 
 describe('review prompt: links and checks', () => {
   it('builds the store links', () => {
-    expect(STORE_URLS.iosReview).toMatch(/^https:\/\/apps\.apple\.com\/app\/id.+\?action=write-review$/);
+    expect(STORE_URLS.iosReview).toBe('https://apps.apple.com/app/id6819298304?action=write-review');
+    expect(storeReady).toEqual({ ios: true, android: true });
     expect(STORE_URLS.androidMarket).toBe('market://details?id=com.politecarrot.borderhopper');
     expect(STORE_URLS.androidWeb).toBe('https://play.google.com/store/apps/details?id=com.politecarrot.borderhopper');
+  });
+
+  it('keeps clear of ads, and the debug link works on a dev server only', () => {
+    expect(REVIEW_PROMPT.minSecondsAfterAd).toBe(90);
+    expect(REVIEW_PROMPT.debugUrlHosts).not.toContain('polite-carrot.github.io');
+  });
+
+  it('sends feedback with the public client keys from the native config files', () => {
+    expect(FIREBASE.projectId).toBe('border-hopper-5bc52');
+    for (const key of Object.values(FIREBASE.apiKeys)) expect(key).toMatch(/^AIza[\w-]{35}$/);
+    expect(FIREBASE.timeoutMs).toBeGreaterThan(0);
   });
 
   it('accepts plausible emails only', () => {

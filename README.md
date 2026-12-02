@@ -530,14 +530,15 @@ After the fifth finished game the game asks "Do you like Border Hopper?"
 (`src/ui/screens/ReviewPrompt.tsx`). **Yes** opens the App Store or Play Store
 review page; **Not really** opens a short form whose message goes to Firestore;
 **Not now** asks again in 7 days. It never appears on the first launch, during
-a level, over or straight after another card, or straight after an ad; at most
-once every 30 days, and never again after Yes or sent feedback. The state lives
-on the device outside the progress keys, so "Reset all progress" does not bring
-it back. On the website it stays hidden until the App Store ID is set, then
-offers both stores.
+a level, over or straight after another card, or within 90 seconds of an ad;
+at most once every 30 days, and never again after Yes or sent feedback. The
+state lives on the device outside the progress keys, so "Reset all progress"
+does not bring it back. On the website, Yes offers both stores.
 
-Everything to tune -- numbers, wording, store IDs, Firebase web config -- is
-in `src/feedback/config.ts`. Feedback is written to the `feedback` collection
+Everything to tune -- numbers, wording, store IDs, Firebase keys -- is in
+`src/feedback/config.ts`. The keys are the public client keys from
+GoogleService-Info.plist and google-services.json (the website uses the iOS
+one); nothing secret. Feedback is written to the `feedback` collection
 of Firebase project `border-hopper-5bc52` with Firestore Lite, loaded only when
 someone first sends feedback. Each document holds the message, an optional
 email, the game ID, app version, platform, OS version, device model, locale,
@@ -545,7 +546,8 @@ the highest campaign level finished and a server timestamp. `firestore.rules`
 lets clients create exactly that shape and nothing else -- no reads, updates
 or deletes -- and is deployed with `firebase deploy --only firestore:rules`.
 
-To see it without waiting: `?reviewPrompt=1` on the website, or set
+To see it without waiting: `?reviewPrompt=1` on a local dev server
+(`localhost`/`127.0.0.1` only -- the live site ignores it), or set
 `REVIEW_PROMPT.debugForce` to true for a test build (never ship it true).
 
 ### Ads

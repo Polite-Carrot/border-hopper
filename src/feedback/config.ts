@@ -3,9 +3,13 @@
  * to change: wording, timing, store IDs and the Firebase web settings. Nothing
  * else in the app needs touching to tune it.
  *
- * Values that still need filling in start with "REPLACE_WITH_". While one is
- * a placeholder, the part that needs it is switched off rather than broken
- * (see `storeReady` and `feedbackReady` below).
+ * Nothing secret is in this file. The Firebase values are the standard public
+ * client config, the same ones inside GoogleService-Info.plist and
+ * google-services.json, which ship inside every copy of the app. What
+ * protects the data is firestore.rules, not these keys.
+ *
+ * A store ID set to something starting "REPLACE_WITH_" switches that store's
+ * link off rather than breaking it (see `storeReady`).
  */
 
 export const GAME_NAME = 'Border Hopper';
@@ -17,10 +21,11 @@ export const GAME_ID = 'border-hopper';
 // ---------------------------------------------------------------------------
 export const STORE = {
   /**
-   * The App Store's numeric ID for the app: App Store Connect -> the app ->
-   * App Information -> "Apple ID" (e.g. 6738291045). Not the bundle ID.
+   * The App Store's numeric ID for the app ("Apple ID" in App Store Connect,
+   * not the bundle ID). Checked against Apple's lookup API for
+   * com.politecarrot.borderhopper.
    */
-  iosAppId: 'REPLACE_WITH_APP_STORE_ID',
+  iosAppId: '6819298304',
   /** The Android applicationId (android/app/build.gradle). */
   androidPackage: 'com.politecarrot.borderhopper',
 } as const;
@@ -55,13 +60,19 @@ export const REVIEW_PROMPT = {
   everyDays: 30,
   /** "Not now" asks again sooner. */
   notNowDays: 7,
+  /** Never within this many seconds of an interstitial ad finishing. */
+  minSecondsAfterAd: 90,
   /**
    * Shows the prompt as soon as the menu is calm, ignoring every rule above.
    * For testing a build only: never ship it as true.
    */
   debugForce: false,
-  /** On the website, `?reviewPrompt=1` in the address does the same as debugForce. */
+  /**
+   * `?reviewPrompt=1` in the address does the same as debugForce -- only on
+   * these hosts (a local dev server), so the live website ignores it.
+   */
   debugUrlParam: 'reviewPrompt',
+  debugUrlHosts: ['localhost', '127.0.0.1', '[::1]'],
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -75,23 +86,25 @@ export const FEEDBACK = {
 } as const;
 
 /**
- * The Firebase *web* app's config: Firebase console -> Project settings ->
- * General -> Your apps -> Add app -> Web (</>), then copy apiKey and appId.
- * These are public client identifiers, not secrets; the security rules in
- * firestore.rules are what protect the data.
+ * Firebase, for sending feedback (Firestore Lite: plain HTTPS from the game's
+ * web code on every platform).
  *
- * The iOS and Android apps' own config files exist (GoogleService-Info.plist,
- * google-services.json) but are for the native SDKs; feedback is sent from the
- * game's web code on every platform, which needs a web app's config.
+ * The keys are the public client API keys from the native config files:
+ * GoogleService-Info.plist (iOS) and google-services.json (Android). The
+ * project has no Firebase Web app, so the website uses the iOS key; add a Web
+ * app in the Firebase console and put its apiKey under `web` if you would
+ * rather the website had its own.
  */
-export const FIREBASE_WEB_CONFIG = {
-  apiKey: 'REPLACE_WITH_FIREBASE_WEB_API_KEY',
-  authDomain: 'border-hopper-5bc52.firebaseapp.com',
+export const FIREBASE = {
   projectId: 'border-hopper-5bc52',
-  appId: 'REPLACE_WITH_FIREBASE_WEB_APP_ID',
+  apiKeys: {
+    ios: 'AIzaSyDoANchrILbd5ti1-MVhFqV597lyhxHsDw',
+    android: 'AIzaSyCnXCkHic3VpNo0p2Vsw8Z0nXyDXiO2dls',
+    web: 'AIzaSyDoANchrILbd5ti1-MVhFqV597lyhxHsDw',
+  },
+  /** Give up on a slow network after this long and show the error. */
+  timeoutMs: 15000,
 } as const;
-
-export const feedbackReady = !isPlaceholder(FIREBASE_WEB_CONFIG.apiKey) && !isPlaceholder(FIREBASE_WEB_CONFIG.appId);
 
 // ---------------------------------------------------------------------------
 // Wording
@@ -120,6 +133,7 @@ export const COPY = {
   messageRequired: 'Write a few words first.',
   emailInvalid: 'That email address does not look right.',
   sendFailed: 'That did not send. Check your connection and try again: your message is still here.',
+  offline: 'You seem to be offline. Your message is still here: try again when you are connected.',
   thanksTitle: 'Thanks!',
   thanksLine: 'Your feedback is on its way to us.',
   done: 'Done',
