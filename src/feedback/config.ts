@@ -1,48 +1,20 @@
 /**
- * Everything about the "Do you like Border Hopper?" prompt that you might want
- * to change: wording, timing, store IDs and the Firebase web settings. Nothing
- * else in the app needs touching to tune it.
+ * Everything about asking for a rating and taking feedback that you might want
+ * to change: timing, wording and the Firebase settings. Nothing else in the
+ * app needs touching to tune it.
+ *
+ * The rating itself is the phones' own pop-up -- Apple's on iOS, Google
+ * Play's on Android -- whose look and words cannot be changed. Feedback is a
+ * separate form, opened from Settings.
  *
  * Nothing secret is in this file. The Firebase values are the standard public
  * client config, the same ones inside GoogleService-Info.plist and
  * google-services.json, which ship inside every copy of the app. What
  * protects the data is firestore.rules, not these keys.
- *
- * A store ID set to something starting "REPLACE_WITH_" switches that store's
- * link off rather than breaking it (see `storeReady`).
  */
 
-export const GAME_NAME = 'Border Hopper';
 /** Stored with every piece of feedback, so one collection can serve several games. */
 export const GAME_ID = 'border-hopper';
-
-// ---------------------------------------------------------------------------
-// Stores
-// ---------------------------------------------------------------------------
-export const STORE = {
-  /**
-   * The App Store's numeric ID for the app ("Apple ID" in App Store Connect,
-   * not the bundle ID). Checked against Apple's lookup API for
-   * com.politecarrot.borderhopper.
-   */
-  iosAppId: '6819298304',
-  /** The Android applicationId (android/app/build.gradle). */
-  androidPackage: 'com.politecarrot.borderhopper',
-} as const;
-
-export const isPlaceholder = (value: string) => value.startsWith('REPLACE_WITH_');
-
-export const STORE_URLS = {
-  iosReview: `https://apps.apple.com/app/id${STORE.iosAppId}?action=write-review`,
-  androidMarket: `market://details?id=${STORE.androidPackage}`,
-  androidWeb: `https://play.google.com/store/apps/details?id=${STORE.androidPackage}`,
-} as const;
-
-/** Whether each store link can be used yet. */
-export const storeReady = {
-  ios: !isPlaceholder(STORE.iosAppId),
-  android: !isPlaceholder(STORE.androidPackage),
-};
 
 // ---------------------------------------------------------------------------
 // When to ask
@@ -55,23 +27,19 @@ export const REVIEW_PROMPT = {
   afterGamesCompleted: 15,
   /** Never on the first launch: the app must have been opened this many times. */
   minLaunches: 2,
-  /** After an ask -- or a "No" without sending feedback -- wait this long. */
+  /**
+   * After asking, wait at least this long before asking again. Apple and
+   * Google add limits of their own on top (Apple: 3 times in 365 days), and
+   * may choose not to show the pop-up even when asked.
+   */
   everyDays: 30,
-  /** "Not now" asks again sooner. */
-  notNowDays: 7,
   /** Never within this many seconds of an interstitial ad finishing. */
   minSecondsAfterAd: 90,
   /**
-   * Shows the prompt as soon as the menu is calm, ignoring every rule above.
-   * For testing a build only: never ship it as true.
+   * Asks as soon as the menu is calm, ignoring every rule above. For testing
+   * a build run from Xcode or Android Studio only: never ship it as true.
    */
   debugForce: false,
-  /**
-   * `?reviewPrompt=1` in the address does the same as debugForce -- only on
-   * these hosts (a local dev server), so the live website ignores it.
-   */
-  debugUrlParam: 'reviewPrompt',
-  debugUrlHosts: ['localhost', '127.0.0.1', '[::1]'],
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -120,21 +88,13 @@ export const FIREBASE = {
 // Wording
 // ---------------------------------------------------------------------------
 export const COPY = {
-  askTitle: `Do you like ${GAME_NAME}?`,
-  askLine: 'Your answer helps a small studio a lot.',
-  yes: 'Yes!',
-  no: 'Not really',
-  notNow: 'Not now',
+  /** The Settings section that opens the feedback form. */
+  settingsSection: 'FEEDBACK',
+  settingsButton: 'Send feedback',
+  settingsNote: 'Something not right, or an idea? It comes straight to us.',
 
-  /** After "Yes" on the website, where there is no single store to send them to. */
-  storesTitle: 'Thank you!',
-  storesLine: `A rating in the store helps other people find ${GAME_NAME}.`,
-  appStore: 'Rate on the App Store',
-  googlePlay: 'Rate on Google Play',
-  close: 'Close',
-
-  feedbackTitle: 'What could be better?',
-  feedbackLine: 'Tell us what you did not enjoy, or what you would change. We read every message.',
+  feedbackTitle: 'Send feedback',
+  feedbackLine: 'Tell us what you enjoy, what you do not, or what you would change. We read every message.',
   messagePlaceholder: 'Your feedback',
   submit: 'Send',
   cancel: 'Cancel',

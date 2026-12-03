@@ -524,35 +524,39 @@ Ads and to Firebase's ad-consent signals. Both switches are the only
 authority on their question, and anything added later has to read them
 first.
 
-### Review prompt and feedback
+### Ratings and feedback
 
-After the fifteenth finished game the game asks "Do you like Border Hopper?"
-(`src/ui/screens/ReviewPrompt.tsx`). **Yes** opens the App Store or Play Store
-review page; **Not really** opens a short form whose message goes to Firestore;
-**Not now** asks again in 7 days. It never appears on the first launch, during
-a level, over or straight after another card, or within 90 seconds of an ad;
-at most once every 30 days, and never again after Yes or sent feedback. The
-state lives on the device outside the progress keys, so "Reset all progress"
-does not bring it back. On the website, Yes offers both stores.
+**Rating pop-up.** After the fifteenth finished game the app asks for the
+phone's own rating pop-up: Apple's StoreKit review prompt on iOS, Google
+Play's in-app review card on Android (`@capacitor-community/in-app-review`).
+It is asked for only back on a calm screen after a finished game -- never on
+the first launch, during a level, over or straight after another card, or
+within 90 seconds of an ad -- and at most once every 30 days. Apple and Google
+decide whether it actually appears (Apple: at most 3 times in 365 days per
+player) and never tell the app what the player chose. It never appears in
+TestFlight; a build run from Xcode shows it but cannot submit. The website has
+no store, so it never asks there. Both stores forbid asking "do you like the
+game?" first, so nothing comes before it.
 
-Everything to tune -- numbers, wording, store IDs, Firebase keys -- is in
+**Feedback.** Settings -> Send feedback opens a single text box. Messages go
+to the `feedback` collection of Firebase project `border-hopper-5bc52` with
+Firestore Lite, loaded only when needed. Each document holds the message, the
+game ID, app version, platform, OS version, device model, locale, the highest
+campaign level finished and a server timestamp -- no email or anything else
+personal. The player only ever sees "Thanks!": as soon as the message arrives,
+or after 5 seconds whatever happens. A message that has not arrived is kept on
+the device and retried, then again at the next launch; its document ID is
+fixed before the first try, so a retry can never store it twice.
+`firestore.rules` lets clients create exactly that shape and nothing else --
+no reads, updates or deletes -- and is deployed with
+`firebase deploy --only firestore:rules`.
+
+Everything to tune -- numbers, wording, Firebase keys -- is in
 `src/feedback/config.ts`. The keys are the public client keys from
 GoogleService-Info.plist and google-services.json (the website uses the iOS
-one); nothing secret. Feedback is written to the `feedback` collection
-of Firebase project `border-hopper-5bc52` with Firestore Lite, loaded only when
-someone first sends feedback. Each document holds the message, the game ID,
-app version, platform, OS version, device model, locale, the highest campaign
-level finished and a server timestamp -- no email or anything else personal.
-The player only ever sees "Thanks!": as soon as the message arrives, or after
-5 seconds whatever happens. A message that has not arrived is kept on the
-device and retried, then again at the next launch; its document ID is fixed
-before the first try, so a retry can never store it twice. `firestore.rules`
-lets clients create exactly that shape and nothing else -- no reads, updates
-or deletes -- and is deployed with `firebase deploy --only firestore:rules`.
-
-To see it without waiting: `?reviewPrompt=1` on a local dev server
-(`localhost`/`127.0.0.1` only -- the live site ignores it), or set
-`REVIEW_PROMPT.debugForce` to true for a test build (never ship it true).
+one); nothing secret. To ask for the rating pop-up without waiting, set
+`REVIEW_PROMPT.debugForce` to true in a build run from Xcode or Android
+Studio (never ship it true).
 
 ### Ads
 

@@ -39,13 +39,13 @@ import { BootScreen } from './screens/BootScreen';
 import { ReminderOffer } from './screens/ReminderOffer';
 import { ToursScreen } from './screens/ToursScreen';
 import { newStreakBadges } from '../core/streaks';
-import { ReviewPrompt } from './screens/ReviewPrompt';
+import { FeedbackForm } from './screens/FeedbackForm';
 import { REVIEW_PROMPT } from '../feedback/config';
 import {
-  isReviewDue, noteLaunch, recordAsked, recordDone, recordNotNow, type ReviewState,
+  isReviewDue, noteLaunch, recordAsked, type ReviewState,
 } from '../feedback/reviewPrompt';
 import {
-  canAskForReview, loadReviewState, openStoreReview, platform as platformName, saveReviewState, sendWaitingFeedback,
+  canAskForReview, loadReviewState, requestStoreReview, saveReviewState, sendWaitingFeedback,
   submitFeedback,
 } from '../feedback';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -89,7 +89,7 @@ export function BorderHopperApp() {
   // The review prompt: what the device remembers, whether it is up, whether a
   // finished game makes it worth checking, and whether an ad just played.
   const reviewRef = useRef<ReviewState | null>(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [reviewCandidate, setReviewCandidate] = useState(false);
   const adJustShown = useRef(false);
   const lastAdAt = useRef(0);
@@ -654,16 +654,16 @@ export function BorderHopperApp() {
   }, [showOffer]);
 
   /**
-   * "Do you like Border Hopper?": only once a game has been finished and the
-   * player is back on a calm screen -- never mid-game, never over or straight
-   * after another card, never straight after an ad (nor within
-   * minSecondsAfterAd of one) -- and only when the rules in
-   * src/feedback/config.ts say it is due. A debug switch (config, or
-   * ?reviewPrompt=1 on a local dev server) shows it at the first calm moment.
+   * The phone's own rating pop-up (Apple's, or Google Play's): asked for only
+   * once a game has been finished and the player is back on a calm screen --
+   * never mid-game, never over or straight after another card, never within
+   * minSecondsAfterAd of an ad -- and only when the rules in
+   * src/feedback/config.ts say it is due. Apple and Google then decide whether
+   * it actually appears. REVIEW_PROMPT.debugForce asks at the first calm moment.
    */
-  const reviewForced = useRef(REVIEW_PROMPT.debugForce || hasDebugParam());
+  const reviewForced = useRef<boolean>(REVIEW_PROMPT.debugForce);
   useEffect(() => {
-    if (!calm || showOffer || reviewOpen || !reviewRef.current) return;
+    if (!calm || showOffer || !reviewRef.current) return;
     const forced = reviewForced.current;
     if (!forced) {
       if (!reviewCandidate || adJustShown.current || cardJustShown.current) return;
@@ -678,9 +678,9 @@ export function BorderHopperApp() {
     setReviewCandidate(false);
     reviewRef.current = recordAsked(reviewRef.current, Date.now());
     void saveReviewState(reviewRef.current);
-    setReviewOpen(true);
-    track('review_prompt', { action: 'shown' });
-  }, [calm, showOffer, reviewOpen, reviewCandidate, stats.gamesCompleted]);
+    void requestStoreReview();
+    track('review_prompt', { action: 'requested' });
+  }, [calm, showOffer, reviewCandidate, stats.gamesCompleted]);
 
   // Feedback that could not be sent last time (no connection) goes now,
   // once the game has settled; Firebase is loaded only if something waits.
@@ -690,14 +690,6 @@ export function BorderHopperApp() {
     return () => clearTimeout(timer);
   }, [ready]);
 
-  const answerReview = useCallback((action: 'yes' | 'not_now' | 'feedback_sent') => {
-    track('review_prompt', { action });
-    const now = Date.now();
-    const current = reviewRef.current;
-    if (!current) return;
-    reviewRef.current = action === 'not_now' ? recordNotNow(current, now) : recordDone(current);
-    void saveReviewState(reviewRef.current);
-  }, []);
 
   useEffect(() => {
     if (!showOffer || !offerDue) return;
@@ -841,6 +833,7 @@ export function BorderHopperApp() {
             }}
             onBack={() => setScreen('menu')}
             onPrivacy={() => setScreen('privacy')}
+            onFeedback={() => setFeedbackOpen(true)}
             purchase={
               purchase.available
                 ? {
@@ -947,22 +940,12 @@ export function BorderHopperApp() {
           />
         ) : null}
 
-        {reviewOpen && calm && !showOffer ? (
-          <ReviewPrompt
-            web={platformName() === 'web'}
+        {feedbackOpen ? (
+          <FeedbackForm
             levelReached={Object.keys(campaign).reduce((best, level) => Math.max(best, Number(level) || 0), 0)}
-            onYes={() => {
-              answerReview('yes');
-              if (platformName() !== 'web') openStoreReview();
-            }}
-            onNotNow={() => {
-              answerReview('not_now');
-              setReviewOpen(false);
-            }}
-            onOpenStore={openStoreReview}
-            onFeedbackSent={() => answerReview('feedback_sent')}
             sendFeedback={submitFeedback}
-            onClose={() => setReviewOpen(false)}
+            onSent={() => track('feedback', { action: 'sent' })}
+            onClose={() => setFeedbackOpen(false)}
           />
         ) : null}
 
@@ -993,16 +976,3 @@ function menuRemoveAds(status: PurchaseStatus, thanksUntil: number, onPress: () 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
 });
-
-/**
- * `?reviewPrompt=1` in the address of a local dev server: show the review
- * prompt at once, to test it. The live website ignores it.
- */
-function hasDebugParam(): boolean {
-  try {
-    if (!(REVIEW_PROMPT.debugUrlHosts as readonly string[]).includes(globalThis.location?.hostname ?? '')) return false;
-    return new URLSearchParams(globalThis.location?.search ?? '').get(REVIEW_PROMPT.debugUrlParam) === '1';
-  } catch {
-    return false;
-  }
-}

@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EMPTY_REVIEW, isReviewDue, noteLaunch, parseReviewState, recordAsked, recordDone, recordNotNow,
+  EMPTY_REVIEW, isReviewDue, noteLaunch, parseReviewState, recordAsked,
 } from '../src/feedback/reviewPrompt';
-import { COPY, FEEDBACK, FIREBASE, REVIEW_PROMPT, STORE_URLS, GAME_NAME, storeReady } from '../src/feedback/config';
+import { COPY, FEEDBACK, FIREBASE, REVIEW_PROMPT } from '../src/feedback/config';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 11, 1);
 const ready = { ...EMPTY_REVIEW, launches: 2 };
 
-describe('review prompt: when it is due', () => {
+describe('rating pop-up: when it is asked for', () => {
   it('ships with the agreed numbers and never forced', () => {
-    expect(REVIEW_PROMPT).toMatchObject({ afterGamesCompleted: 15, minLaunches: 2, everyDays: 30, notNowDays: 7, debugForce: false });
-    expect(FEEDBACK.maxLength).toBe(1000);
-    expect(COPY.askTitle).toBe(`Do you like ${GAME_NAME}?`);
+    expect(REVIEW_PROMPT).toMatchObject({
+      afterGamesCompleted: 15, minLaunches: 2, everyDays: 30, minSecondsAfterAd: 90, debugForce: false,
+    });
   });
 
   it('waits for the fifteenth finished game', () => {
@@ -28,50 +28,30 @@ describe('review prompt: when it is due', () => {
 
   it('asks at most once every 30 days', () => {
     const asked = recordAsked(ready, T0);
+    expect(isReviewDue(asked, 20, T0)).toBe(false);
     expect(isReviewDue(asked, 20, T0 + 29 * DAY)).toBe(false);
     expect(isReviewDue(asked, 20, T0 + 30 * DAY)).toBe(true);
   });
 
-  it('asks again 7 days after "Not now"', () => {
-    const snoozed = recordNotNow(recordAsked(ready, T0), T0);
-    expect(isReviewDue(snoozed, 20, T0 + 6 * DAY)).toBe(false);
-    expect(isReviewDue(snoozed, 20, T0 + 7 * DAY)).toBe(true);
-  });
-
-  it('never asks again after "Yes" or sent feedback', () => {
-    const done = recordDone(recordAsked(ready, T0));
-    expect(isReviewDue(done, 999, T0 + 3650 * DAY)).toBe(false);
-  });
-
-  it('survives storage being missing or broken', () => {
+  it('survives storage being missing, broken, or from the earlier prompt', () => {
     expect(parseReviewState(null)).toEqual(EMPTY_REVIEW);
     expect(parseReviewState('not json')).toEqual(EMPTY_REVIEW);
-    expect(parseReviewState('{"launches":-3,"done":"yes","nextAskAt":"soon"}')).toEqual(EMPTY_REVIEW);
-    const round = recordAsked(noteLaunch(EMPTY_REVIEW), T0);
-    expect(parseReviewState(JSON.stringify(round))).toEqual(round);
+    expect(parseReviewState('{"launches":-3,"lastAskedAt":"soon"}')).toEqual(EMPTY_REVIEW);
+    expect(parseReviewState('{"launches":4,"lastAskedAt":5,"nextAskAt":9,"done":true}')).toEqual({
+      launches: 4, lastAskedAt: 5,
+    });
   });
 });
 
-describe('review prompt: links and checks', () => {
-  it('builds the store links', () => {
-    expect(STORE_URLS.iosReview).toBe('https://apps.apple.com/app/id6819298304?action=write-review');
-    expect(storeReady).toEqual({ ios: true, android: true });
-    expect(STORE_URLS.androidMarket).toBe('market://details?id=com.politecarrot.borderhopper');
-    expect(STORE_URLS.androidWeb).toBe('https://play.google.com/store/apps/details?id=com.politecarrot.borderhopper');
-  });
-
-  it('keeps clear of ads, and the debug link works on a dev server only', () => {
-    expect(REVIEW_PROMPT.minSecondsAfterAd).toBe(90);
-    expect(REVIEW_PROMPT.debugUrlHosts).not.toContain('polite-carrot.github.io');
-  });
-
-  it('sends feedback with the public client keys from the native config files', () => {
+describe('feedback', () => {
+  it('sends with the public client keys from the native config files', () => {
     expect(FIREBASE.projectId).toBe('border-hopper-5bc52');
     for (const key of Object.values(FIREBASE.apiKeys)) expect(key).toMatch(/^AIza[\w-]{35}$/);
     expect(FIREBASE.timeoutMs).toBeGreaterThan(0);
   });
 
   it('thanks within 5 seconds and keeps trying, asking for nothing but the message', () => {
+    expect(FEEDBACK.maxLength).toBe(1000);
     expect(FEEDBACK.thanksWithinMs).toBe(5000);
     expect(FEEDBACK.retryDelaysMs.length).toBeGreaterThan(0);
     expect(Object.keys(COPY).some((k) => /email|error|fail|offline/i.test(k))).toBe(false);
