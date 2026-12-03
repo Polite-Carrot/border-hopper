@@ -3,41 +3,32 @@ import { Animated, Easing, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { Button } from '../components/Button';
-import { COPY, FEEDBACK, storeReady } from '../../feedback/config';
+import { COPY, FEEDBACK } from '../../feedback/config';
 import type { FeedbackInput } from '../../feedback';
 
-export interface ReviewPromptProps {
-  /** On the website there is no one store, so "Yes" offers both. */
-  web: boolean;
+export interface FeedbackFormProps {
   /** Sent with feedback: how far the player has got. */
   levelReached: number;
-  onYes: () => void;
-  onNotNow: () => void;
-  /** Opens a store's review page (web: the button they chose). */
-  onOpenStore: (which: 'ios' | 'android') => void;
-  onFeedbackSent: () => void;
   /**
    * Sends one piece of feedback, retrying by itself; resolves once it has
    * arrived (true) or been left to send later (false).
    */
   sendFeedback: (input: FeedbackInput) => Promise<boolean>;
-  /** Closes the prompt, whatever stage it is at. */
+  onSent: () => void;
+  /** Closes the form, whatever stage it is at. */
   onClose: () => void;
 }
 
-type Stage = 'ask' | 'stores' | 'feedback' | 'thanks';
+type Stage = 'write' | 'thanks';
 
 /**
- * "Do you like Border Hopper?" Yes goes to the store to rate it; No asks what
- * could be better and sends that to us instead; Not now asks again later.
- * Every word is in src/feedback/config.ts.
+ * Feedback, opened from Settings: one box, Send, then thanks. Every word is in
+ * src/feedback/config.ts.
  */
-export function ReviewPrompt({
-  web, levelReached, onYes, onNotNow, onOpenStore, onFeedbackSent, sendFeedback, onClose,
-}: ReviewPromptProps) {
+export function FeedbackForm({ levelReached, sendFeedback, onSent, onClose }: FeedbackFormProps) {
   const insets = useSafeAreaInsets();
   const entry = useRef(new Animated.Value(0)).current;
-  const [stage, setStage] = useState<Stage>('ask');
+  const [stage, setStage] = useState<Stage>('write');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -49,12 +40,6 @@ export function ReviewPrompt({
       useNativeDriver: true,
     }).start();
   }, [entry]);
-
-  const yes = () => {
-    onYes();
-    if (web) setStage('stores');
-    else onClose();
-  };
 
   const hasMessage = message.trim().length > 0;
 
@@ -68,14 +53,14 @@ export function ReviewPrompt({
     setSending(true);
     const sent = sendFeedback({ message, levelReached }).catch(() => false);
     await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, FEEDBACK.thanksWithinMs))]);
-    onFeedbackSent();
+    onSent();
     setStage('thanks');
     setSending(false);
   };
 
   // The form sits high on the screen, clear of the phone's keyboard: the app
   // does not scroll the page up to a focused box.
-  const writing = stage === 'feedback';
+  const writing = stage === 'write';
 
   return (
     <View style={styles.backdrop}>
@@ -97,29 +82,7 @@ export function ReviewPrompt({
             },
           ]}
         >
-          {stage === 'ask' ? (
-            <>
-              <Text style={styles.title} accessibilityRole="header">{COPY.askTitle}</Text>
-              <Text style={styles.line}>{COPY.askLine}</Text>
-              <View style={styles.actions}>
-                <Button label={COPY.yes} variant="primary" onPress={yes} />
-                <Button label={COPY.no} onPress={() => setStage('feedback')} />
-                <Button label={COPY.notNow} variant="ghost" onPress={onNotNow} />
-              </View>
-            </>
-          ) : stage === 'stores' ? (
-            <>
-              <Text style={styles.title} accessibilityRole="header">{COPY.storesTitle}</Text>
-              <Text style={styles.line}>{COPY.storesLine}</Text>
-              <View style={styles.actions}>
-                {storeReady.ios ? <Button label={COPY.appStore} variant="primary" onPress={() => onOpenStore('ios')} /> : null}
-                {storeReady.android ? (
-                  <Button label={COPY.googlePlay} variant="primary" onPress={() => onOpenStore('android')} />
-                ) : null}
-                <Button label={COPY.close} variant="ghost" onPress={onClose} />
-              </View>
-            </>
-          ) : stage === 'feedback' ? (
+          {stage === 'write' ? (
             <>
               <Text style={styles.title} accessibilityRole="header">{COPY.feedbackTitle}</Text>
               <Text style={styles.line}>{COPY.feedbackLine}</Text>

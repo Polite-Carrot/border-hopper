@@ -163,10 +163,13 @@ export interface AnalyticsEvents {
   app_error: { where: string; message: string; component?: string };
 
   /**
-   * The "Do you like Border Hopper?" prompt: shown, and what the player chose
-   * -- "yes" (sent to the store), "not_now", or "feedback_sent".
+   * The phone's own rating pop-up was asked for. Apple and Google decide
+   * whether it actually appeared, and never say what the player chose.
    */
-  review_prompt: { action: 'shown' | 'yes' | 'not_now' | 'feedback_sent' };
+  review_prompt: { action: 'requested' };
+
+  /** Feedback sent from Settings (the message itself goes to Firestore, not here). */
+  feedback: { action: 'sent' };
 
   /** A daily-streak badge was earned: 7, 30 or 100 days in a row. */
   streak_badge: { days: number };

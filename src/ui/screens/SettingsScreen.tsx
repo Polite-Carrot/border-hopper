@@ -8,6 +8,7 @@ import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ActionRow, SettingRow } from '../components/SettingRow';
+import { COPY } from '../../feedback/config';
 import type { PurchaseStatus } from '../../purchases';
 
 export interface SettingsScreenProps {
@@ -17,6 +18,8 @@ export interface SettingsScreenProps {
   onBack: () => void;
   /** Opens Privacy & data, which is a screen of its own. */
   onPrivacy: () => void;
+  /** Opens the feedback form. */
+  onFeedback: () => void;
   /** The daily reminder, or null where there are no notifications (the website). */
   reminder: ReminderSetting | null;
   /** Remove Ads, or null where there is no store (the website). */
@@ -52,7 +55,7 @@ const REMINDER_BLOCKED =
   'Notifications are turned off for Border Hopper. Switch this on to open your phone’s settings and allow them.';
 
 export function SettingsScreen({
-  settings, onChange, onReset, onBack, onPrivacy, reminder, purchase,
+  settings, onChange, onReset, onBack, onPrivacy, onFeedback, reminder, purchase,
 }: SettingsScreenProps) {
   const insets = useSafeAreaInsets();
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -114,6 +117,10 @@ export function SettingsScreen({
             ? 'Some sharing is switched on.'
             : 'Nothing is being shared.'}
         </Text>
+
+        <Text style={styles.section}>{COPY.settingsSection}</Text>
+        <Button label={COPY.settingsButton} onPress={onFeedback} />
+        <Text style={styles.note}>{COPY.settingsNote}</Text>
 
         <Text style={styles.section}>RESET</Text>
         <Button

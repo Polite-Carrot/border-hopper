@@ -1,8 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
+import { InAppReview } from '@capacitor-community/in-app-review';
 import appConfig from '../../app.config';
 import { store } from '../storage/backend';
-import { FEEDBACK, FIREBASE, GAME_ID, STORE_URLS, storeReady } from './config';
+import { FEEDBACK, FIREBASE, GAME_ID } from './config';
 import { parseReviewState, type ReviewState } from './reviewPrompt';
 
 /**
@@ -30,39 +31,22 @@ export async function saveReviewState(state: ReviewState): Promise<void> {
 export type Platform = 'ios' | 'android' | 'web';
 export const platform = (): Platform => Capacitor.getPlatform() as Platform;
 
-/** Whether this platform has anywhere to send a happy player. */
-export function canAskForReview(): boolean {
-  const p = platform();
-  if (p === 'ios') return storeReady.ios;
-  if (p === 'android') return storeReady.android;
-  return storeReady.ios || storeReady.android;
-}
+/** The rating pop-up exists in the apps only: the website has no store. */
+export const canAskForReview = (): boolean => platform() !== 'web';
 
 /**
- * Opens the store's review page. Inside the apps, Capacitor hands any address
- * outside the app to the system, so the App Store or Play Store app opens.
- *
- * Android tries the Play Store app first (market://). Capacitor gives no
- * signal when nothing can open that -- a phone without Google Play -- so if
- * the game is still on screen a moment later, the web page opens instead.
+ * Asks for the phone's own rating pop-up: Apple's on iOS (StoreKit), Google
+ * Play's in-app review card on Android. The system decides whether it
+ * actually appears -- Apple at most 3 times a year, never in TestFlight -- and
+ * never tells the app what the player chose. Never throws.
  */
-export function openStoreReview(which: 'ios' | 'android' = platform() === 'android' ? 'android' : 'ios'): void {
-  const go = (url: string) => {
-    if (platform() === 'web') globalThis.open?.(url, '_blank', 'noopener');
-    else globalThis.location.href = url;
-  };
-  if (which === 'ios') {
-    go(STORE_URLS.iosReview);
-    return;
+export async function requestStoreReview(): Promise<void> {
+  if (!canAskForReview()) return;
+  try {
+    await InAppReview.requestReview();
+  } catch {
+    // Nothing to show the player either way.
   }
-  if (platform() !== 'android') {
-    go(STORE_URLS.androidWeb);
-    return;
-  }
-  go(STORE_URLS.androidMarket);
-  setTimeout(() => {
-    if (globalThis.document?.visibilityState === 'visible') go(STORE_URLS.androidWeb);
-  }, 1200);
 }
 
 export interface FeedbackInput {
