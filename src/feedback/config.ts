@@ -21,10 +21,10 @@ export const GAME_ID = 'border-hopper';
 // ---------------------------------------------------------------------------
 export const REVIEW_PROMPT = {
   /**
-   * Finished games before the first ask, any mode counting. Fifteen finished
-   * routes is someone who has seen what the game is and keeps coming back.
+   * Finished games before the first ask, any mode counting: Campaign, Visa
+   * Denied, daily puzzles, tours and random routes. 25 = the 25th finished game.
    */
-  afterGamesCompleted: 15,
+  afterGamesCompleted: 25,
   /** Never on the first launch: the app must have been opened this many times. */
   minLaunches: 2,
   /**

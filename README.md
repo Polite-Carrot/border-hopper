@@ -526,7 +526,7 @@ first.
 
 ### Ratings and feedback
 
-**Rating pop-up.** After the fifteenth finished game the app asks for the
+**Rating pop-up.** After the 25th finished game the app asks for the
 phone's own rating pop-up: Apple's StoreKit review prompt on iOS, Google
 Play's in-app review card on Android (`@capacitor-community/in-app-review`).
 It is asked for only back on a calm screen after a finished game -- never on

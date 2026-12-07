@@ -11,13 +11,13 @@ const ready = { ...EMPTY_REVIEW, launches: 2 };
 describe('rating pop-up: when it is asked for', () => {
   it('ships with the agreed numbers and never forced', () => {
     expect(REVIEW_PROMPT).toMatchObject({
-      afterGamesCompleted: 15, minLaunches: 2, everyDays: 30, minSecondsAfterAd: 90, debugForce: false,
+      afterGamesCompleted: 25, minLaunches: 2, everyDays: 30, minSecondsAfterAd: 90, debugForce: false,
     });
   });
 
-  it('waits for the fifteenth finished game', () => {
-    expect(isReviewDue(ready, 14, T0)).toBe(false);
-    expect(isReviewDue(ready, 15, T0)).toBe(true);
+  it('waits for the twenty-fifth finished game', () => {
+    expect(isReviewDue(ready, 24, T0)).toBe(false);
+    expect(isReviewDue(ready, 25, T0)).toBe(true);
   });
 
   it('never comes on the first launch', () => {
@@ -28,9 +28,9 @@ describe('rating pop-up: when it is asked for', () => {
 
   it('asks at most once every 30 days', () => {
     const asked = recordAsked(ready, T0);
-    expect(isReviewDue(asked, 20, T0)).toBe(false);
-    expect(isReviewDue(asked, 20, T0 + 29 * DAY)).toBe(false);
-    expect(isReviewDue(asked, 20, T0 + 30 * DAY)).toBe(true);
+    expect(isReviewDue(asked, 30, T0)).toBe(false);
+    expect(isReviewDue(asked, 30, T0 + 29 * DAY)).toBe(false);
+    expect(isReviewDue(asked, 30, T0 + 30 * DAY)).toBe(true);
   });
 
   it('survives storage being missing, broken, or from the earlier prompt', () => {
