@@ -22,11 +22,11 @@ export const GAME_ID = 'border-hopper';
 export const REVIEW_PROMPT = {
   /**
    * Finished games before the first ask, any mode counting: Campaign, Visa
-   * Denied, daily puzzles, tours and random routes. 25 = the 25th finished game.
+   * Denied, daily puzzles, tours and random routes. 15 = the 15th finished game.
    */
-  afterGamesCompleted: 25,
-  /** Never on the first launch: the app must have been opened this many times. */
-  minLaunches: 2,
+  afterGamesCompleted: 15,
+  /** Launches before asking; 1 means the first launch is allowed. */
+  minLaunches: 1,
   /**
    * After asking, wait at least this long before asking again. Apple and
    * Google add limits of their own on top (Apple: 3 times in 365 days), and
@@ -34,7 +34,9 @@ export const REVIEW_PROMPT = {
    */
   everyDays: 30,
   /** Never within this many seconds of an interstitial ad finishing. */
-  minSecondsAfterAd: 90,
+  minSecondsAfterAd: 15,
+  /** Once back on a calm screen, wait this long and check it is still calm before asking. */
+  calmDelayMs: 800,
   /**
    * Asks as soon as the menu is calm, ignoring every rule above. For testing
    * a build run from Xcode or Android Studio only: never ship it as true.
@@ -88,6 +90,19 @@ export const FIREBASE = {
 // Wording
 // ---------------------------------------------------------------------------
 export const COPY = {
+  /**
+   * iOS only: our question before Apple's review sheet. Android goes straight
+   * to Google's card, which forbids asking anything first. {games} is the
+   * number of finished games.
+   */
+  askTitle: 'Enjoying the game?',
+  askLine: '{games} routes finished. How is it going?',
+  askYes: 'Yes',
+  askNo: 'Not really',
+  /** The feedback form when "Not really" opens it. */
+  notReallyTitle: 'What could we do better?',
+  notReallyLine: 'This goes straight to us, not to the app store.',
+
   /** The Settings section that opens the feedback form. */
   settingsSection: 'FEEDBACK',
   settingsButton: 'Send feedback',

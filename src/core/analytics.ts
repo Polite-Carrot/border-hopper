@@ -168,8 +168,20 @@ export interface AnalyticsEvents {
    */
   review_prompt: { action: 'requested' };
 
-  /** Feedback sent from Settings (the message itself goes to Firestore, not here). */
-  feedback: { action: 'sent' };
+  /** iOS only: "Enjoying the game?" was shown, after this many finished games. */
+  review_ask: { games: number };
+
+  /** The answer to "Enjoying the game?". */
+  review_answer: { enjoying: boolean };
+
+  /** The feedback form opened, from Settings or from "Not really". */
+  feedback_open: { from: string };
+
+  /** Feedback sent. The message itself goes to Firestore, never here. */
+  feedback_sent: { length: number };
+
+  /** The feedback form was closed without sending. */
+  feedback_cancelled: Record<string, never>;
 
   /** A daily-streak badge was earned: 7, 30 or 100 days in a row. */
   streak_badge: { days: number };

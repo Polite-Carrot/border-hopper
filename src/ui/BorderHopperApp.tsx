@@ -39,7 +39,8 @@ import { BootScreen } from './screens/BootScreen';
 import { ReminderOffer } from './screens/ReminderOffer';
 import { ToursScreen } from './screens/ToursScreen';
 import { newStreakBadges } from '../core/streaks';
-import { FeedbackForm } from './screens/FeedbackForm';
+import { FeedbackForm, type FeedbackFrom } from './screens/FeedbackForm';
+import { ReviewAsk } from './screens/ReviewAsk';
 import { REVIEW_PROMPT } from '../feedback/config';
 import {
   isReviewDue, noteLaunch, recordAsked, type ReviewState,
@@ -89,7 +90,9 @@ export function BorderHopperApp() {
   // The review prompt: what the device remembers, whether it is up, whether a
   // finished game makes it worth checking, and whether an ad just played.
   const reviewRef = useRef<ReviewState | null>(null);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackFrom, setFeedbackFrom] = useState<FeedbackFrom | null>(null);
+  /** iOS's "Enjoying the game?", holding the games count it was asked at. */
+  const [reviewAsk, setReviewAsk] = useState<number | null>(null);
   const [reviewCandidate, setReviewCandidate] = useState(false);
   const adJustShown = useRef(false);
   const lastAdAt = useRef(0);
@@ -654,33 +657,48 @@ export function BorderHopperApp() {
   }, [showOffer]);
 
   /**
-   * The phone's own rating pop-up (Apple's, or Google Play's): asked for only
-   * once a game has been finished and the player is back on a calm screen --
-   * never mid-game, never over or straight after another card, never within
-   * minSecondsAfterAd of an ad -- and only when the rules in
-   * src/feedback/config.ts say it is due. Apple and Google then decide whether
-   * it actually appears. REVIEW_PROMPT.debugForce asks at the first calm moment.
+   * The store's rating pop-up: asked for only once a game has been finished
+   * and the player is back on a calm screen -- never mid-game, never over or
+   * straight after another card, never within minSecondsAfterAd of an ad --
+   * and only when the rules in src/feedback/config.ts say it is due. The
+   * screen has to stay calm for calmDelayMs first. On iOS our question comes
+   * first; Android goes straight to Google's card, which forbids one.
+   * REVIEW_PROMPT.debugForce asks at the first calm moment.
    */
   const reviewForced = useRef<boolean>(REVIEW_PROMPT.debugForce);
   useEffect(() => {
-    if (!calm || showOffer || !reviewRef.current) return;
-    const forced = reviewForced.current;
-    if (!forced) {
+    if (!calm || showOffer || feedbackFrom || reviewAsk !== null || !reviewRef.current) return;
+    if (!canAskForReview()) return;
+    if (!reviewForced.current) {
       if (!reviewCandidate || adJustShown.current || cardJustShown.current) return;
       if (Date.now() - lastAdAt.current < REVIEW_PROMPT.minSecondsAfterAd * 1000) return;
-      if (!canAskForReview()) return;
       if (!isReviewDue(reviewRef.current, stats.gamesCompleted, Date.now())) {
         setReviewCandidate(false);
         return;
       }
     }
-    reviewForced.current = false;
-    setReviewCandidate(false);
-    reviewRef.current = recordAsked(reviewRef.current, Date.now());
-    void saveReviewState(reviewRef.current);
-    void requestStoreReview();
-    track('review_prompt', { action: 'requested' });
-  }, [calm, showOffer, reviewCandidate, stats.gamesCompleted]);
+    // Leaving the calm screen before this fires cancels it: the next finished game tries again.
+    const timer = setTimeout(() => {
+      reviewForced.current = false;
+      setReviewCandidate(false);
+      // Saved before the plugin call, so a crash in it cannot mean asking again tomorrow.
+      reviewRef.current = recordAsked(reviewRef.current as ReviewState, Date.now());
+      void saveReviewState(reviewRef.current);
+      if (isIos()) {
+        setReviewAsk(stats.gamesCompleted);
+        track('review_ask', { games: stats.gamesCompleted });
+        return;
+      }
+      void requestStoreReview();
+      track('review_prompt', { action: 'requested' });
+    }, REVIEW_PROMPT.calmDelayMs);
+    return () => clearTimeout(timer);
+  }, [calm, showOffer, feedbackFrom, reviewAsk, reviewCandidate, stats.gamesCompleted]);
+
+  const openFeedback = useCallback((from: FeedbackFrom) => {
+    setFeedbackFrom(from);
+    track('feedback_open', { from });
+  }, []);
 
   // Feedback that could not be sent last time (no connection) goes now,
   // once the game has settled; Firebase is loaded only if something waits.
@@ -833,7 +851,7 @@ export function BorderHopperApp() {
             }}
             onBack={() => setScreen('menu')}
             onPrivacy={() => setScreen('privacy')}
-            onFeedback={() => setFeedbackOpen(true)}
+            onFeedback={() => openFeedback('settings')}
             purchase={
               purchase.available
                 ? {
@@ -940,12 +958,31 @@ export function BorderHopperApp() {
           />
         ) : null}
 
-        {feedbackOpen ? (
+        {reviewAsk !== null ? (
+          <ReviewAsk
+            gamesCompleted={reviewAsk}
+            onYes={() => {
+              setReviewAsk(null);
+              track('review_answer', { enjoying: true });
+              track('review_prompt', { action: 'requested' });
+              void requestStoreReview();
+            }}
+            onNo={() => {
+              setReviewAsk(null);
+              track('review_answer', { enjoying: false });
+              openFeedback('not-really');
+            }}
+          />
+        ) : null}
+
+        {feedbackFrom ? (
           <FeedbackForm
+            from={feedbackFrom}
             levelReached={Object.keys(campaign).reduce((best, level) => Math.max(best, Number(level) || 0), 0)}
             sendFeedback={submitFeedback}
-            onSent={() => track('feedback', { action: 'sent' })}
-            onClose={() => setFeedbackOpen(false)}
+            onSent={({ length }) => track('feedback_sent', { length })}
+            onCancel={() => track('feedback_cancelled', {})}
+            onClose={() => setFeedbackFrom(null)}
           />
         ) : null}
 

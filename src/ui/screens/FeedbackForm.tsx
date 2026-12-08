@@ -6,7 +6,11 @@ import { Button } from '../components/Button';
 import { COPY, FEEDBACK } from '../../feedback/config';
 import type { FeedbackInput } from '../../feedback';
 
+export type FeedbackFrom = 'settings' | 'not-really';
+
 export interface FeedbackFormProps {
+  /** Where it was opened: Settings, or "Not really" on iOS's "Enjoying the game?". */
+  from: FeedbackFrom;
   /** Sent with feedback: how far the player has got. */
   levelReached: number;
   /**
@@ -14,7 +18,9 @@ export interface FeedbackFormProps {
    * arrived (true) or been left to send later (false).
    */
   sendFeedback: (input: FeedbackInput) => Promise<boolean>;
-  onSent: () => void;
+  onSent: (sent: { length: number }) => void;
+  /** Closed before sending. */
+  onCancel: () => void;
   /** Closes the form, whatever stage it is at. */
   onClose: () => void;
 }
@@ -22,10 +28,10 @@ export interface FeedbackFormProps {
 type Stage = 'write' | 'thanks';
 
 /**
- * Feedback, opened from Settings: one box, Send, then thanks. Every word is in
- * src/feedback/config.ts.
+ * Feedback, opened from Settings or from "Not really": one box, Send, then
+ * thanks. Every word is in src/feedback/config.ts.
  */
-export function FeedbackForm({ levelReached, sendFeedback, onSent, onClose }: FeedbackFormProps) {
+export function FeedbackForm({ from, levelReached, sendFeedback, onSent, onCancel, onClose }: FeedbackFormProps) {
   const insets = useSafeAreaInsets();
   const entry = useRef(new Animated.Value(0)).current;
   const [stage, setStage] = useState<Stage>('write');
@@ -53,7 +59,8 @@ export function FeedbackForm({ levelReached, sendFeedback, onSent, onClose }: Fe
     setSending(true);
     const sent = sendFeedback({ message, levelReached }).catch(() => false);
     await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, FEEDBACK.thanksWithinMs))]);
-    onSent();
+    onSent({ length: message.trim().length });
+    setMessage('');
     setStage('thanks');
     setSending(false);
   };
@@ -84,8 +91,10 @@ export function FeedbackForm({ levelReached, sendFeedback, onSent, onClose }: Fe
         >
           {stage === 'write' ? (
             <>
-              <Text style={styles.title} accessibilityRole="header">{COPY.feedbackTitle}</Text>
-              <Text style={styles.line}>{COPY.feedbackLine}</Text>
+              <Text style={styles.title} accessibilityRole="header">
+                {from === 'not-really' ? COPY.notReallyTitle : COPY.feedbackTitle}
+              </Text>
+              <Text style={styles.line}>{from === 'not-really' ? COPY.notReallyLine : COPY.feedbackLine}</Text>
               <View>
                 <TextInput
                   accessibilityLabel="Your feedback"
@@ -111,7 +120,15 @@ export function FeedbackForm({ levelReached, sendFeedback, onSent, onClose }: Fe
                   disabled={sending || !hasMessage}
                   onPress={() => void submit()}
                 />
-                <Button label={COPY.cancel} variant="ghost" disabled={sending} onPress={onClose} />
+                <Button
+                  label={COPY.cancel}
+                  variant="ghost"
+                  disabled={sending}
+                  onPress={() => {
+                    onCancel();
+                    onClose();
+                  }}
+                />
               </View>
             </>
           ) : (
